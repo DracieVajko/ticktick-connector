@@ -4,7 +4,8 @@
   "description": "Cindy-first TickTick connector: native Cindy plugin plus an OAuth MCP server for Claude, Codex, Cursor and other harnesses.",
   "type": "module",
   "bin": {
-    "ticktick-mcp": "bin/ticktick-mcp.mjs"
+    "ticktick-mcp": "bin/ticktick-mcp.mjs",
+    "ticktick-mcp-http": "bin/ticktick-mcp-http.mjs"
   },
   "files": [
     "bin",

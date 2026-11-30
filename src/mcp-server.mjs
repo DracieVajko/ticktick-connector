@@ -5,10 +5,10 @@ import { clearStoredOAuth, loginWithOAuth, oauthFilePath, resolveAccessToken } f
 import { manifest } from './manifest.mjs';
 import { callTool, mcpTools } from './tools.mjs';
 
-const SERVER_NAME = manifest.id;
-const SERVER_VERSION = manifest.version;
-const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+export const SERVER_NAME = manifest.id;
+export const SERVER_VERSION = manifest.version;
+export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+export const DEFAULT_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
 
 function log(message) {
   process.stderr.write(`[ticktick-mcp] ${message}\n`);
@@ -68,10 +68,6 @@ function write(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`);
 }
 
-function reply(id, result) {
-  write({ jsonrpc: '2.0', id, result });
-}
-
 function replyError(id, code, message) {
   write({ jsonrpc: '2.0', id, error: { code, message } });
 }
@@ -91,71 +87,102 @@ function negotiateProtocolVersion(requested) {
   return SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : DEFAULT_PROTOCOL_VERSION;
 }
 
-async function handleRequest(message) {
+/**
+ * Pure JSON-RPC dispatch. Both the stdio server and the optional Streamable
+ * HTTP adapter call this, so a tool or a validation rule can never exist in
+ * one transport but not the other.
+ *
+ * @returns {Promise<object>} a complete JSON-RPC response object
+ */
+export async function dispatchMessage(message) {
   const { id, method, params } = message;
 
   switch (method) {
     case 'initialize': {
       const requested = params?.protocolVersion;
-      return reply(id, {
-        protocolVersion: negotiateProtocolVersion(requested),
-        capabilities: {
-          tools: { listChanged: false },
-          resources: { listChanged: false },
-          prompts: { listChanged: false },
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion: negotiateProtocolVersion(requested),
+          capabilities: {
+            tools: { listChanged: false },
+            resources: { listChanged: false },
+            prompts: { listChanged: false },
+          },
+          serverInfo: {
+            name: SERVER_NAME,
+            version: SERVER_VERSION,
+          },
+          instructions:
+            'TickTick task manager. Start with list_projects to get project IDs, then list_tasks or create_task. Destructive tools require confirm:true after the user agrees.',
         },
-        serverInfo: {
-          name: SERVER_NAME,
-          version: SERVER_VERSION,
-        },
-        instructions:
-          'TickTick task manager. Start with list_projects to get project IDs, then list_tasks or create_task. Destructive tools require confirm:true after the user agrees.',
-      });
+      };
     }
 
     case 'ping':
-      return reply(id, {});
+      return { jsonrpc: '2.0', id, result: {} };
 
     case 'tools/list':
-      return reply(id, { tools: mcpTools() });
+      return { jsonrpc: '2.0', id, result: { tools: mcpTools() } };
 
     case 'tools/call': {
       const name = params?.name;
       const args = params?.arguments ?? {};
       if (typeof name !== 'string' || !name) {
-        return replyError(id, -32602, 'tools/call requires a tool name.');
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32602, message: 'tools/call requires a tool name.' },
+        };
       }
       try {
         const result = await callTool(name, args, await makeClient());
-        return reply(id, {
-          ...textResult(result),
-          isError: false,
-        });
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            ...textResult(result),
+            isError: false,
+          },
+        };
       } catch (error) {
         const messageText = describeError(error);
         if (process.env.TICKTICK_DEBUG) log(error?.stack || messageText);
-        return reply(id, {
-          ...textResult(messageText),
-          isError: true,
-        });
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            ...textResult(messageText),
+            isError: true,
+          },
+        };
       }
     }
 
     case 'resources/list':
-      return reply(id, { resources: [] });
+      return { jsonrpc: '2.0', id, result: { resources: [] } };
 
     case 'prompts/list':
-      return reply(id, { prompts: [] });
+      return { jsonrpc: '2.0', id, result: { prompts: [] } };
 
     case 'logging/setLevel':
-      return reply(id, {});
+      return { jsonrpc: '2.0', id, result: {} };
 
     case 'shutdown':
-      return reply(id, null);
+      return { jsonrpc: '2.0', id, result: null };
 
     default:
-      return replyError(id, -32601, `Method not found: ${method}`);
+      return {
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      };
   }
+}
+
+async function handleRequest(message) {
+  write(await dispatchMessage(message));
 }
 
 function handleLine(line) {

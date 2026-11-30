@@ -207,3 +207,14 @@ The entire plugin source lives in `src/`. `cindy-plugin/` contains only what shi
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Choose your AI platform
+
+| Platform | Transport | Entry point | Auth |
+| --- | --- | --- | --- |
+| Cindy | native plugin | cindy-plugin/ | Cindy vault |
+| Claude Code / Codex / Cursor / Desktop | stdio MCP | 	icktick-mcp | OAuth file or token |
+| ChatGPT Web | stdio via official OpenAI tunnel | integrations/chatgpt/README.md | tunnel + local auth |
+| Claude Web | Streamable HTTP | 	icktick-mcp-http / src/http-server.mjs | bearer token + HTTPS |
+
+See integrations/chatgpt/README.md and integrations/claude-web/README.md.
