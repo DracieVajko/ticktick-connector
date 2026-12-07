@@ -326,10 +326,10 @@ async function disconnect() {
 }
 
 taskDateDefault.addEventListener('change', async () => {
-  const previous = taskDateDefault.value;
-  defaultsHint.textContent = DATE_DEFAULT_HINTS[previous] || '';
+  const selected = taskDateDefault.value;
+  defaultsHint.textContent = DATE_DEFAULT_HINTS[selected] || '';
   try {
-    await putKv({ taskDateDefault: previous });
+    await putKv({ taskDateDefault: selected });
     setMessage('New-task default saved.', 'ok');
   } catch (error) {
     setMessage(error.message, 'error');

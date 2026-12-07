@@ -93,6 +93,22 @@ Log in once, then edit `claude_desktop_config.json`:
 }
 ```
 
+## Use it with Unsloth Desktop
+
+Unsloth's built-in MCP client accepts local (stdio) commands and remote HTTP
+servers. Log in once first (see above), then:
+
+1. Open the **MCP** dialog from the chat toolbar and choose **Add custom MCP**.
+2. In **URL or executable** enter `npx` and add the arguments
+   `-y github:DracieVajko/ticktick-connector` (or `node` plus the absolute path
+   to `src/mcp-server.mjs` from a checkout).
+3. **Test connection**, then **Add server**. Enable the server toggle and the
+   **Use MCP Servers** master toggle.
+
+Local commands are disabled while **Remote access** or **LAN access** is on in
+Unsloth. In that mode run the HTTP server (`src/http-server.mjs`) bound to
+`127.0.0.1` and add its URL instead. See <https://unsloth.ai/docs/basics/mcp>.
+
 ## Use it with Cursor or another MCP client
 
 Use stdio with:

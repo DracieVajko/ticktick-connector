@@ -54,9 +54,6 @@ function parseArgs(argv) {
       return value;
     };
     switch (arg) {
-      case '--config':
-        args.config = take();
-        break;
       case '--host':
         args.host = take();
         break;
@@ -241,7 +238,7 @@ function readBody(request, limit) {
   });
 }
 
-export function createHttpServer({ config: _config, httpConfig, logger = log }) {
+export function createHttpServer({ httpConfig, logger = log }) {
   const allowedHosts = buildAllowedHosts(httpConfig);
   const sessions = new Map();
   let active = 0;
@@ -480,17 +477,12 @@ if (invokedDirectly) {
   if (httpConfig.args?.version) { process.stdout.write(`${SERVER_VERSION}\\n`); process.exit(0); }
   if (httpConfig.args?.generateToken) { process.stdout.write(`${randomBytes(32).toString('base64url')}\\n`); process.exit(0); }
 
-  let config = null;
-  if (httpConfig.args?.config) {
-    try { config = JSON.parse(readFileSync(httpConfig.args.config, 'utf8')); } catch (error) { log(`configuration error: ${error.message}`); process.exit(2); }
-  }
-
   if (httpConfig.args?.check) {
     process.stdout.write(`${JSON.stringify({ ok: true, bind: `${httpConfig.host}:${httpConfig.port}`, path: httpConfig.path, authentication: httpConfig.token ? 'bearer' : 'none (loopback only)', allowedOrigins: httpConfig.allowedOrigins, publicHosts: httpConfig.publicHosts }, null, 2)}\\n`);
     process.exit(0);
   }
 
-  const app = createHttpServer({ config, httpConfig, logger: log });
+  const app = createHttpServer({ httpConfig, logger: log });
   app.listen().then(({ host, port }) => {
     log(`listening on http://${host}:${port}${httpConfig.path}`);
     log(`authentication: ${httpConfig.token ? 'bearer token required' : 'none (loopback only)'}`);
