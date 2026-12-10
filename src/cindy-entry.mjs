@@ -168,7 +168,12 @@ cindy.onHostMessage(async (msg) => {
 
   try {
     const client = createClient({ transport: cindyTransport(msg.callId) });
-    const { preferences, source } = await readPreferences();
+    // Only create_task consumes host preferences (see callTool); every other
+    // tool would pay a /kv round trip for nothing.
+    const { preferences, source } =
+      msg.tool === 'create_task'
+        ? await readPreferences()
+        : { preferences: DEFAULT_PREFERENCES, source: 'unused' };
     noteNewTaskDefault(preferences, source);
     const result = await callTool(msg.tool, msg.args || {}, client, {
       preferences,

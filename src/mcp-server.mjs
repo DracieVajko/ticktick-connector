@@ -31,7 +31,6 @@ function nativeTransport(token, timeoutMs) {
       return {
         status: response.status,
         text: await response.text(),
-        headers: Object.fromEntries(response.headers.entries()),
       };
     } catch (error) {
       if (error?.name === 'AbortError') {
@@ -49,8 +48,21 @@ function nativeTransport(token, timeoutMs) {
 const MISSING_TOKEN_MESSAGE =
   'No TickTick authorization is configured. Run `ticktick-mcp login` to sign in with OAuth, or set TICKTICK_API_TOKEN.';
 
-async function makeClient() {
+// Resolving the token reads oauth.json from disk on every tool call. The token
+// file changes rarely (login, refresh), so a short TTL cache removes the
+// blocking file I/O from the request path without hiding a fresh login for long.
+const TOKEN_TTL_MS = 60_000;
+let tokenCache = null;
+
+async function cachedAccessToken() {
+  if (tokenCache && Date.now() - tokenCache.at < TOKEN_TTL_MS) return tokenCache.token;
   const token = await resolveAccessToken();
+  tokenCache = { token, at: Date.now() };
+  return token;
+}
+
+async function makeClient() {
+  const token = await cachedAccessToken();
   if (!token) {
     throw new TickTickError(MISSING_TOKEN_MESSAGE, { code: 'TICKTICK_TOKEN_MISSING' });
   }
@@ -77,7 +89,7 @@ function textResult(value) {
     content: [
       {
         type: 'text',
-        text: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+        text: typeof value === 'string' ? value : JSON.stringify(value),
       },
     ],
   };

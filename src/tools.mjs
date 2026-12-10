@@ -400,7 +400,7 @@ function matchesLocalSearch(task, needle, from, to) {
   const text = [task.title, task.content, task.desc]
     .filter(Boolean)
     .join(' ')
-    .toLocaleLowerCase();
+    .toLowerCase();
   if (!text.includes(needle)) return false;
   if (from === null && to === null) return true;
   const due = task.dueDate ? Date.parse(task.dueDate) : NaN;

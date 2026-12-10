@@ -185,6 +185,11 @@ function originAllowed(origin, allowedOrigins) {
   return allowedOrigins.some((candidate) => candidate.replace(/[/]+$/, '').toLowerCase() === normalized);
 }
 
+// The configured token is hashed once; only the untrusted presented value is
+// hashed per request. Comparing digests keeps the comparison constant-time
+// without leaking the token length.
+let expectedDigest = { token: null, digest: null };
+
 function bearerMatches(header, token) {
   if (!token) return true;
   if (typeof header !== 'string') return false;
@@ -192,9 +197,11 @@ function bearerMatches(header, token) {
   if (!match) return false;
   const presented = match[1].trim();
   const expected = token.trim();
+  if (expectedDigest.token !== expected) {
+    expectedDigest = { token: expected, digest: createHash('sha256').update(expected).digest() };
+  }
   const left = createHash('sha256').update(presented).digest();
-  const right = createHash('sha256').update(expected).digest();
-  return timingSafeEqual(left, right);
+  return timingSafeEqual(left, expectedDigest.digest);
 }
 
 function sendJson(response, status, body, extraHeaders = {}) {
@@ -254,7 +261,8 @@ export function createHttpServer({ httpConfig, logger = log }) {
   const server = createServer(async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
 
-    if (!hostnameOf(request.headers.host) || !allowedHosts.has(hostnameOf(request.headers.host))) {
+    const host = hostnameOf(request.headers.host);
+    if (!host || !allowedHosts.has(host)) {
       sendJson(response, 403, { error: 'invalid host' });
       return;
     }
