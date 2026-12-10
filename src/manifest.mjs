@@ -11,7 +11,7 @@ export const manifest = {
     'Use when the user wants to see, add, edit, complete, delete, move, search or organize TickTick tasks, projects, tags or comments, or asks about their TickTick agenda, inbox, priorities or due dates.',
   version: VERSION,
   releaseNotes:
-    'Maintenance release. The JSON Schema validator moved into its own module, response projections now return a documented object or null instead of the raw payload, filter_tasks honours the declared open-status default, and complete_task declares in its schema that a single task needs its project. The settings page connection is split into exchange, store and verify steps. Error codes are one TICKTICK_* namespace, the README error table matches the runtime, and a callback without the OAuth state is refused. New tests cover the schema validator, the new-task time zone and the shared OAuth protocol.',
+    'Per-call overhead. The TickTick token is cached for 60 seconds instead of being read from disk on every call, the kv settings read happens only for create_task, the bearer digest and the target host are computed once per request, host matching no longer depends on case, and the stored JSON is compact instead of pretty-printed. The MCP server honours its --config option and the cross-spawn advisory is fixed.',
   icon: 'assets/icon.png',
   readme: {
     en: 'README.md',
