@@ -5,7 +5,7 @@
   "name": "TickTick",
   "description": "Manage TickTick tasks, projects, tags and comments from Cindy, Claude, Codex, Cursor or any MCP client.",
   "whenToUse": "Use when the user wants to see, add, edit, complete, delete, move, search or organize TickTick tasks, projects, tags or comments, or asks about their TickTick agenda, inbox, priorities or due dates.",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "releaseNotes": "Per-call overhead. The TickTick token is cached for 60 seconds instead of being read from disk on every call, the kv settings read happens only for create_task, the bearer digest and the target host are computed once per request, host matching no longer depends on case, and the stored JSON is compact instead of pretty-printed. The MCP server honours its --config option and the cross-spawn advisory is fixed.",
   "icon": "assets/icon.png",
   "readme": {
@@ -922,6 +922,91 @@
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false
+      }
+    },
+    {
+      "name": "delete_tag",
+      "description": "Delete one TickTick tag. Identify it by tagId or by name. Deleting a tag removes it from every task that carries it. Requires confirm:true; ask the user first.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tagId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "TickTick tag ID from manage_tags action \"list\"."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Tag name, matched case-insensitively. Ignored when tagId is given."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Must be true after the user agrees to delete."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "delete_all_tags",
+      "description": "Delete every TickTick tag in the account. Tags are removed from the tasks that carry them. This cannot be undone. Requires confirm:true; ask the user first.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "description": "Must be true after the user agrees to delete every tag."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
+      }
+    },
+    {
+      "name": "rename_tag",
+      "description": "Rename a TickTick tag. TickTick exposes no public rename-tag API, so this deletes the old tag and creates a new one with the new name. Tasks that carried the old tag lose it, and the new tag starts with no tasks. Identify the old tag by tagId or name. Requires confirm:true; ask the user first.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tagId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "TickTick tag ID from manage_tags action \"list\"."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Current tag name, matched case-insensitively. Ignored when tagId is given."
+          },
+          "newName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "New tag name; stored lowercase."
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "Must be true after the user agrees to rename."
+          }
+        },
+        "required": [
+          "newName"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true
       }
     },
     {

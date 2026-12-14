@@ -159,6 +159,9 @@
       createTag(tag) {
         return request("POST", "/tag", tag);
       },
+      deleteTag(tagId) {
+        return request("DELETE", `/tag/${encodeURIComponent(tagId)}`);
+      },
       getComments(projectId, taskId) {
         return request(
           "GET",
@@ -1270,6 +1273,99 @@
           });
         }
         return { tag: compactTag(await client.createTag({ name, label })) };
+      }
+    },
+    {
+      name: "delete_tag",
+      description: "Delete one TickTick tag. Identify it by tagId or by name. Deleting a tag removes it from every task that carries it. Requires confirm:true; ask the user first.",
+      annotations: destructive,
+      parameters: {
+        type: "object",
+        properties: {
+          tagId: { type: "string", minLength: 1, description: 'TickTick tag ID from manage_tags action "list".' },
+          name: { type: "string", minLength: 1, maxLength: 64, description: "Tag name, matched case-insensitively. Ignored when tagId is given." },
+          confirm: { type: "boolean", description: "Must be true after the user agrees to delete." }
+        },
+        additionalProperties: false
+      },
+      handler: async (client, args) => {
+        requireConfirm(args, "Deleting a tag");
+        if (args.tagId !== void 0 && args.name !== void 0) {
+          throw new TickTickError("Provide either tagId or name, not both.", { code: "TICKTICK_INVALID_ARGUMENTS" });
+        }
+        let tagId = optionalString(args, "tagId");
+        if (!tagId && args.name !== void 0) {
+          const name = requireString(args, "name", "tag name").toLowerCase();
+          const tags = await client.listTags() || [];
+          const match = tags.find((tag) => tag && String(tag?.name ?? "").toLowerCase() === name);
+          if (!match) throw new TickTickError(`Tag "${args.name}" was not found.`, { code: "TICKTICK_NOT_FOUND" });
+          tagId = String(match.id);
+        }
+        if (!tagId) {
+          throw new TickTickError("Provide tagId or name to identify the tag to delete.", { code: "TICKTICK_INVALID_ARGUMENTS" });
+        }
+        await client.deleteTag(tagId);
+        return { deleted: true, tagId };
+      }
+    },
+    {
+      name: "delete_all_tags",
+      description: "Delete every TickTick tag in the account. Tags are removed from the tasks that carry them. This cannot be undone. Requires confirm:true; ask the user first.",
+      annotations: destructive,
+      parameters: {
+        type: "object",
+        properties: {
+          confirm: { type: "boolean", description: "Must be true after the user agrees to delete every tag." }
+        },
+        additionalProperties: false
+      },
+      handler: async (client, args) => {
+        requireConfirm(args, "Deleting all tags");
+        const tags = await client.listTags() || [];
+        let deleted = 0;
+        for (const tag of tags) {
+          if (!tag || tag.id === void 0) continue;
+          await client.deleteTag(String(tag.id));
+          deleted += 1;
+        }
+        return { deleted };
+      }
+    },
+    {
+      name: "rename_tag",
+      description: "Rename a TickTick tag. TickTick exposes no public rename-tag API, so this deletes the old tag and creates a new one with the new name. Tasks that carried the old tag lose it, and the new tag starts with no tasks. Identify the old tag by tagId or name. Requires confirm:true; ask the user first.",
+      annotations: destructive,
+      parameters: {
+        type: "object",
+        properties: {
+          tagId: { type: "string", minLength: 1, description: 'TickTick tag ID from manage_tags action "list".' },
+          name: { type: "string", minLength: 1, maxLength: 64, description: "Current tag name, matched case-insensitively. Ignored when tagId is given." },
+          newName: { type: "string", minLength: 1, maxLength: 64, description: "New tag name; stored lowercase." },
+          confirm: { type: "boolean", description: "Must be true after the user agrees to rename." }
+        },
+        required: ["newName"],
+        additionalProperties: false
+      },
+      handler: async (client, args) => {
+        requireConfirm(args, "Renaming a tag");
+        if (args.tagId !== void 0 && args.name !== void 0) {
+          throw new TickTickError("Provide either tagId or name, not both.", { code: "TICKTICK_INVALID_ARGUMENTS" });
+        }
+        let tagId = optionalString(args, "tagId");
+        if (!tagId && args.name !== void 0) {
+          const name = requireString(args, "name", "tag name").toLowerCase();
+          const tags = await client.listTags() || [];
+          const match = tags.find((tag) => tag && String(tag?.name ?? "").toLowerCase() === name);
+          if (!match) throw new TickTickError(`Tag "${args.name}" was not found.`, { code: "TICKTICK_NOT_FOUND" });
+          tagId = String(match.id);
+        }
+        if (!tagId) {
+          throw new TickTickError("Provide tagId or name to identify the tag to rename.", { code: "TICKTICK_INVALID_ARGUMENTS" });
+        }
+        const newName = requireString(args, "newName", "new tag name").toLowerCase();
+        await client.deleteTag(tagId);
+        const created = await client.createTag({ name: newName, label: newName });
+        return { deleted: true, tagId, created: compactTag(created) };
       }
     },
     {

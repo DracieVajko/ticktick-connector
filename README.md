@@ -13,7 +13,7 @@ It manages tasks, projects, tags and comments in [TickTick](https://ticktick.com
 | --- | --- |
 | Projects | list (including Inbox), get, create, update, delete |
 | Tasks | list, filter, search, get, create, update, complete, complete in bulk, delete, move |
-| Tags | list, create |
+| Tags | list, create, delete (by id or name), delete all, rename (delete + create) |
 | Comments | list, add, delete |
 | Account | read time zone preferences |
 
@@ -142,7 +142,7 @@ Or put the token in `TICKTICK_TOKEN_FILE`, `~/.config/ticktick-connector/token`,
 
 `list_projects`, `get_project`, `create_project`, `update_project`, `delete_project`,
 `list_tasks`, `filter_tasks`, `search_tasks`, `get_task`, `create_task`, `update_task`,
-`complete_task`, `delete_task`, `move_tasks`, `manage_tags`, `manage_comments`.
+`complete_task`, `delete_task`, `move_tasks`, `manage_tags`, `delete_tag`, `delete_all_tags`, `rename_tag`, `manage_comments`.
 
 `list_projects` includes a synthetic `inbox` project. Use `projectId: "inbox"` to create an Inbox task.
 

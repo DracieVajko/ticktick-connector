@@ -229,6 +229,10 @@ export function createClient({ transport, baseUrl = DEFAULT_BASE_URL } = {}) {
       return request('POST', '/tag', tag);
     },
 
+    deleteTag(tagId) {
+      return request('DELETE', `/tag/${encodeURIComponent(tagId)}`);
+    },
+
     getComments(projectId, taskId) {
       return request(
         'GET',

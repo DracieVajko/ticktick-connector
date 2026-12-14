@@ -41,6 +41,7 @@ function mockClient(overrides = {}) {
       searchTasks: record('searchTasks', []),
       listTags: record('listTags', []),
       createTag: record('createTag', { name: 'work', label: 'work' }),
+      deleteTag: record('deleteTag', null),
       getComments: record('getComments', []),
       addComment: record('addComment', { id: 'c1', title: 'Hello' }),
       deleteComment: record('deleteComment', null),
@@ -196,6 +197,113 @@ test('manage_tags lists and creates tags', async () => {
     () => callTool('manage_tags', { action: 'create', name: 'work', label: 'Personal' }, client),
     (error) => error.code === 'TICKTICK_INVALID_ARGUMENTS',
   );
+});
+
+test('delete_tag requires confirm:true', async () => {
+  const { client } = mockClient();
+  await assert.rejects(
+    () => callTool('delete_tag', { name: 'Work' }, client),
+    (error) => error.code === 'CONFIRM_REQUIRED',
+  );
+  await assert.rejects(
+    () => callTool('delete_tag', { tagId: 'tag1' }, client),
+    (error) => error.code === 'CONFIRM_REQUIRED',
+  );
+});
+
+test('delete_tag by name resolves the id and deletes', async () => {
+  const { client, calls } = mockClient({
+    listTags: async () => [{ id: 'tag-work', name: 'Work' }, { id: 'tag-personal', name: 'Personal' }],
+  });
+  const result = await callTool('delete_tag', { name: 'work', confirm: true }, client);
+  assert.deepEqual(result, { deleted: true, tagId: 'tag-work' });
+  assert.deepEqual(calls.find((call) => call.name === 'deleteTag').args, ['tag-work']);
+});
+
+test('delete_tag by tagId deletes directly', async () => {
+  const { client, calls } = mockClient();
+  const result = await callTool('delete_tag', { tagId: 'tag-1', confirm: true }, client);
+  assert.deepEqual(result, { deleted: true, tagId: 'tag-1' });
+  assert.deepEqual(calls.find((call) => call.name === 'deleteTag').args, ['tag-1']);
+});
+
+test('delete_tag rejects a name that does not exist', async () => {
+  const { client } = mockClient({ listTags: async () => [{ id: 'tag-work', name: 'Work' }] });
+  await assert.rejects(
+    () => callTool('delete_tag', { name: 'Nope', confirm: true }, client),
+    (error) => error.code === 'TICKTICK_NOT_FOUND',
+  );
+});
+
+test('delete_tag rejects neither or both of tagId and name', async () => {
+  const { client } = mockClient();
+  await assert.rejects(
+    () => callTool('delete_tag', { confirm: true }, client),
+    (error) => error.code === 'TICKTICK_INVALID_ARGUMENTS',
+  );
+  await assert.rejects(
+    () => callTool('delete_tag', { tagId: 'tag-1', name: 'Work', confirm: true }, client),
+    (error) => error.code === 'TICKTICK_INVALID_ARGUMENTS',
+  );
+});
+
+test('delete_all_tags requires confirm:true', async () => {
+  const { client } = mockClient();
+  await assert.rejects(
+    () => callTool('delete_all_tags', {}, client),
+    (error) => error.code === 'CONFIRM_REQUIRED',
+  );
+});
+
+test('delete_all_tags deletes every tag and reports the count', async () => {
+  const { client, calls } = mockClient({
+    listTags: async () => [
+      { id: 'tag-1', name: 'One' },
+      { id: 'tag-2', name: 'Two' },
+      { id: 'tag-3', name: 'Three' },
+    ],
+  });
+  const result = await callTool('delete_all_tags', { confirm: true }, client);
+  assert.deepEqual(result, { deleted: 3 });
+  const deletes = calls.filter((call) => call.name === 'deleteTag');
+  assert.equal(deletes.length, 3);
+  assert.deepEqual(deletes.map((call) => call.args[0]), ['tag-1', 'tag-2', 'tag-3']);
+});
+
+test('delete_all_tags returns zero when there are no tags', async () => {
+  const { client } = mockClient({ listTags: async () => [] });
+  const result = await callTool('delete_all_tags', { confirm: true }, client);
+  assert.deepEqual(result, { deleted: 0 });
+});
+
+test('rename_tag requires confirm:true', async () => {
+  const { client } = mockClient();
+  await assert.rejects(
+    () => callTool('rename_tag', { name: 'Work', newName: 'Personal' }, client),
+    (error) => error.code === 'CONFIRM_REQUIRED',
+  );
+});
+
+test('rename_tag by name deletes the old tag and creates the new one', async () => {
+  const { client, calls } = mockClient({
+    listTags: async () => [{ id: 'tag-work', name: 'Work' }],
+    createTag: async (tag) => {
+      calls.push({ name: 'createTag', args: [tag] });
+      return { name: 'personal', label: 'personal' };
+    },
+  });
+  const result = await callTool(
+    'rename_tag',
+    { name: 'Work', newName: 'Personal', confirm: true },
+    client,
+  );
+  assert.equal(result.deleted, true);
+  assert.equal(result.tagId, 'tag-work');
+  assert.deepEqual(result.created, { name: 'personal', label: 'personal' });
+  const deletes = calls.filter((call) => call.name === 'deleteTag');
+  assert.deepEqual(deletes.map((call) => call.args[0]), ['tag-work']);
+  const creates = calls.filter((call) => call.name === 'createTag');
+  assert.deepEqual(creates.map((call) => call.args[0]), [{ name: 'personal', label: 'personal' }]);
 });
 
 test('complete_task supports one task or a batch of 50', async () => {
