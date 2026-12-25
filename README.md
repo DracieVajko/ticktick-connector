@@ -7,13 +7,22 @@ One TickTick implementation, two ways to use it. **Cindy is the primary target**
 
 It manages tasks, projects, tags and comments in [TickTick](https://ticktick.com/). Habits, focus sessions and countdowns are intentionally out of scope for v1.
 
+## Choose your AI platform
+
+| Platform | Transport | Entry point | Auth |
+| --- | --- | --- | --- |
+| Cindy | native plugin | `cindy-plugin/` | Cindy vault |
+| Claude Code / Codex / Cursor / Claude Desktop | stdio MCP | `ticktick-mcp` | OAuth file or token |
+| ChatGPT Web | stdio via the official OpenAI tunnel | [integrations/chatgpt](integrations/chatgpt/README.md) | tunnel + local auth |
+| Claude Web | Streamable HTTP | `ticktick-mcp-http` ([integrations/claude-web](integrations/claude-web/README.md)) | bearer token + HTTPS |
+
 ## What it can do
 
 | Area | Actions |
 | --- | --- |
 | Projects | list (including Inbox), get, create, update, delete |
 | Tasks | list, filter, search, get, create, update, complete, complete in bulk, delete, move |
-| Tags | list, create, delete (by id or name), delete all, rename (delete + create) |
+| Tags | list, create, delete, delete all, rename (create + delete); see [Tag limits](#tag-limits) |
 | Comments | list, add, delete |
 | Account | read time zone preferences |
 
@@ -44,7 +53,7 @@ A date the assistant states always wins, in every mode. The value is stored in t
 
 ## Use it in Cindy
 
-Install the plugin from the Cindy marketplace, or import the `.cindy` package. Then connect in the plugin settings: open the sign-in link, approve access, and paste the address the browser lands on (it points at `127.0.0.1` and fails to load — that is expected).
+Install the plugin from the Cindy marketplace. To use a build from this repository instead, download `ticktick-connector-<version>.cindy` from the [Releases](https://github.com/DracieVajko/ticktick-connector/releases) page once a release exists there, or from the `cindy-plugin` artifact of the newest [CI run](https://github.com/DracieVajko/ticktick-connector/actions/workflows/ci.yml) (GitHub sign-in needed; the artifact is a ZIP that contains the `.cindy` file), and import it on Cindy's plugin page. Packages from this repository are unsigned, so Cindy shows them as unverified. Then connect in the plugin settings: open the sign-in link, approve access, and paste the address the browser lands on (it points at `127.0.0.1` and fails to load — that is expected).
 
 ```text
 $ticktick show my open tasks
@@ -146,6 +155,12 @@ Or put the token in `TICKTICK_TOKEN_FILE`, `~/.config/ticktick-connector/token`,
 
 `list_projects` includes a synthetic `inbox` project. Use `projectId: "inbox"` to create an Inbox task.
 
+### Tag limits
+
+[TickTick's public API](https://developer.ticktick.com/docs/openapi.md) documents listing and creating tags, but not deleting or renaming them. `delete_tag`, `delete_all_tags` and `rename_tag` try an undocumented `DELETE /tag/{name}` call that has not been verified against the live service. If TickTick refuses it, the tool says so and you delete the tag in the TickTick app. `rename_tag` creates the new tag first, so a refusal never loses a tag. Tasks are not moved to the new tag.
+
+### Safety
+
 Destructive tools require `confirm: true`. Tool descriptions tell the model to ask first.
 
 Every read tool returns a projection of the fields the user needs, so a raw TickTick payload (with `etag`, `focusSummaries` and vendor extras) never reaches the model.
@@ -158,10 +173,7 @@ Failures come back as a `TickTickError` with one of these codes:
 
 | Code | Meaning |
 | --- | --- |
-| `INVALID_ARGUMENTS` | The arguments failed validation (bad date, unknown field, out-of-range value). |
-| `INVALID_CONFIGURATION` | An environment override is unusable, for example a plain-http `TICKTICK_API_BASE`. |
 | `CONFIRM_REQUIRED` | A destructive tool was called without `confirm: true`. |
-| `UNKNOWN_TOOL` | The tool name does not exist. |
 | `TICKTICK_AUTH` | TickTick rejected the authorization (HTTP 401/403). |
 | `TICKTICK_TOKEN_MISSING` | No OAuth token or personal token is configured. |
 | `TICKTICK_AUTH_EXPIRED` | The saved authorization expired and there is no refresh token. |
@@ -205,7 +217,7 @@ Failures come back as a `TickTickError` with one of these codes:
 
 ## Security notes
 
-- OAuth tokens are stored in `~/.config/ticktick-connector/oauth.json` with mode `0600`; refresh tokens never leave your machine except to TickTick’s token endpoint.
+- OAuth tokens are stored in `~/.config/ticktick-connector/oauth.json` with mode `0600` (on Windows the file is protected by your user profile's permissions instead); refresh tokens never leave your machine except to TickTick’s token endpoint.
 - In the Cindy plugin the token is handed to Cindy’s vault by the settings page in a single `PUT /secrets` call and is never written to plugin storage, and the vault never returns it (only a 4-character tail). Cindy injects it at request time.
 - The MCP server only sends the token to `api.ticktick.com` unless you override `TICKTICK_API_BASE`, and plain http is refused outside localhost.
 - This project is not affiliated with TickTick. TickTick and its logo are trademarks of their owner. The icon is the official app icon from TickTick’s website.
@@ -216,21 +228,13 @@ Failures come back as a `TickTickError` with one of these codes:
 npm install
 npm run build     # regenerate cindy-plugin/ from src/: ghost.json, main.js, settings.js, settings.html
 npm test
+python scripts/package_plugin.py cindy-plugin   # dist/ticktick-connector-<version>.cindy + SHA-256
 ```
+
+CI runs the same steps on every push. Pushing a tag `v<version>` that matches the manifest attaches the `.cindy` file and its SHA-256 to that GitHub release.
 
 The entire plugin source lives in `src/`. `cindy-plugin/` contains only what ships: files generated by the build, the shipped READMEs and the icon. The MCP server runs directly from `src/mcp-server.mjs`.
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-## Choose your AI platform
-
-| Platform | Transport | Entry point | Auth |
-| --- | --- | --- | --- |
-| Cindy | native plugin | cindy-plugin/ | Cindy vault |
-| Claude Code / Codex / Cursor / Desktop | stdio MCP | 	icktick-mcp | OAuth file or token |
-| ChatGPT Web | stdio via official OpenAI tunnel | integrations/chatgpt/README.md | tunnel + local auth |
-| Claude Web | Streamable HTTP | 	icktick-mcp-http / src/http-server.mjs | bearer token + HTTPS |
-
-See integrations/chatgpt/README.md and integrations/claude-web/README.md.

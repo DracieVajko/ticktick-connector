@@ -196,20 +196,28 @@ function makePkce() {
   return { verifier, challenge };
 }
 
+/** The command that opens a URL in the default browser, without a shell. */
+export function browserCommand(url, platform = process.platform) {
+  if (platform === 'win32') {
+    // Not `cmd /c start`: cmd treats every & in the query string as a new
+    // command, so the browser would open a truncated sign-in link.
+    return ['rundll32', ['url.dll,FileProtocolHandler', url]];
+  }
+  return platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+}
+
 function openBrowser(url) {
   if (process.env.TICKTICK_NO_BROWSER) return;
-  const command =
-    process.platform === 'win32'
-      ? ['cmd', ['/c', 'start', '', url]]
-      : process.platform === 'darwin'
-        ? ['open', [url]]
-        : ['xdg-open', [url]];
+  const [command, args] = browserCommand(url);
   try {
-    const child = spawn(command[0], command[1], {
+    const child = spawn(command, args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
     });
+    // A missing xdg-open is reported as an event, not thrown; unhandled it
+    // would end the login while it waits for the callback.
+    child.on('error', () => {});
     child.unref();
   } catch {
     // The URL is printed as a fallback.

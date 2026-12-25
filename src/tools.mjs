@@ -254,7 +254,7 @@ function compactProject(project) {
   return pick(project, PROJECT_FIELDS);
 }
 
-const TAG_FIELDS = ['name', 'label', 'color', 'sortOrder', 'etag'];
+const TAG_FIELDS = ['id', 'name', 'label', 'color', 'sortOrder', 'parent', 'type'];
 
 /** @param {unknown} tag @returns {Record<string, unknown> | null} */
 function compactTag(tag) {
@@ -268,6 +268,47 @@ function compactComment(comment) {
   return pick(comment, COMMENT_FIELDS);
 }
 
+/** TickTick's documented tag has no id and is keyed by name; an id wins when one is sent. */
+function tagKey(tag) {
+  const key = tag?.id ?? tag?.name;
+  return key === undefined || key === null || key === '' ? null : String(key);
+}
+
+/** Resolve the tagId or name a caller gave to `{ key, name }`. */
+async function resolveTag(client, args, purpose) {
+  if (args.tagId !== undefined && args.name !== undefined) {
+    throw new TickTickError('Provide either tagId or name, not both.', { code: 'TICKTICK_INVALID_ARGUMENTS' });
+  }
+  if (args.tagId !== undefined) return { key: requireString(args, 'tagId'), name: null };
+  if (args.name === undefined) {
+    throw new TickTickError(`Provide tagId or name to identify the tag to ${purpose}.`, {
+      code: 'TICKTICK_INVALID_ARGUMENTS',
+    });
+  }
+  const name = requireString(args, 'name', 'tag name').toLowerCase();
+  const tags = (await client.listTags()) || [];
+  const match = tags.find((tag) => String(tag?.name ?? '').toLowerCase() === name);
+  if (!match) throw new TickTickError(`Tag "${args.name}" was not found.`, { code: 'TICKTICK_NOT_FOUND' });
+  return { key: tagKey(match), name };
+}
+
+/**
+ * TickTick documents listing and creating tags, not deleting them. When the
+ * server has no such route the answer must say so instead of "refresh the IDs".
+ */
+async function deleteTagOrExplain(client, key) {
+  try {
+    await client.deleteTag(key);
+  } catch (error) {
+    if (error instanceof TickTickError && [404, 405, 501].includes(error.status)) {
+      throw new TickTickError(
+        `TickTick did not delete the tag (HTTP ${error.status}). Its public API documents no tag deletion; delete the tag in the TickTick app.`,
+        { code: error.code, status: error.status, cause: error },
+      );
+    }
+    throw error;
+  }
+}
 
 function normalizeItems(value) {
   if (value === undefined) return undefined;
@@ -375,9 +416,8 @@ function bodyFromFilters(args) {
   if (args.projectIds !== undefined) {
     body.projectIds = normalizeStringArray(args.projectIds, 'projectIds');
   }
-  for (const field of ['startDate', 'endDate', 'dueFrom', 'dueTo']) {
-    if (args[field] !== undefined) body[field] = normalizeDate(args[field], field);
-  }
+  if (args.startDate !== undefined) body.startDate = normalizeDate(args.startDate, 'startDate');
+  if (args.endDate !== undefined) body.endDate = normalizeDate(args.endDate, 'endDate', { endOfDay: true });
   if (args.priority !== undefined) body.priority = normalizePriorityList(args.priority);
   if (args.tags !== undefined) body.tag = normalizeStringArray(args.tags, 'tags');
   // Always explicit: the schema declares 'open' as the default and the API
@@ -655,9 +695,8 @@ export const TOOL_DEFS = [
       // TickTick's task endpoints take the singular `tag`, in search and filter alike.
       if (args.tags !== undefined) body.tag = normalizeStringArray(args.tags, 'tags');
       body.status = normalizeStatus(args.status);
-      for (const field of ['dueFrom', 'dueTo']) {
-        if (args[field] !== undefined) body[field] = normalizeDate(args[field], field);
-      }
+      if (args.dueFrom !== undefined) body.dueFrom = normalizeDate(args.dueFrom, 'dueFrom');
+      if (args.dueTo !== undefined) body.dueTo = normalizeDate(args.dueTo, 'dueTo', { endOfDay: true });
       const limit = optionalInteger(args, 'limit', 1, 200) ?? 100;
       const apiTasks = await client.searchTasks(body);
       let tasks = Array.isArray(apiTasks) ? apiTasks : [];
@@ -967,29 +1006,16 @@ export const TOOL_DEFS = [
     parameters: {
       type: 'object',
       properties: {
-        tagId: { type: 'string', minLength: 1, description: 'TickTick tag ID from manage_tags action "list".' },
-        name: { type: 'string', minLength: 1, maxLength: 64, description: 'Tag name, matched case-insensitively. Ignored when tagId is given.' },
+        tagId: { type: 'string', minLength: 1, description: 'Tag id, only when manage_tags action "list" returned one. Otherwise use name.' },
+        name: { type: 'string', minLength: 1, maxLength: 64, description: 'Tag name, matched case-insensitively. Do not combine with tagId.' },
         confirm: { type: 'boolean', description: 'Must be true after the user agrees to delete.' },
       },
       additionalProperties: false,
     },
     handler: async (client, args) => {
       requireConfirm(args, 'Deleting a tag');
-      if (args.tagId !== undefined && args.name !== undefined) {
-        throw new TickTickError('Provide either tagId or name, not both.', { code: 'TICKTICK_INVALID_ARGUMENTS' });
-      }
-      let tagId = optionalString(args, 'tagId');
-      if (!tagId && args.name !== undefined) {
-        const name = requireString(args, 'name', 'tag name').toLowerCase();
-        const tags = (await client.listTags()) || [];
-        const match = tags.find((tag) => tag && String(tag?.name ?? '').toLowerCase() === name);
-        if (!match) throw new TickTickError(`Tag "${args.name}" was not found.`, { code: 'TICKTICK_NOT_FOUND' });
-        tagId = String(match.id);
-      }
-      if (!tagId) {
-        throw new TickTickError('Provide tagId or name to identify the tag to delete.', { code: 'TICKTICK_INVALID_ARGUMENTS' });
-      }
-      await client.deleteTag(tagId);
+      const { key: tagId } = await resolveTag(client, args, 'delete');
+      await deleteTagOrExplain(client, tagId);
       return { deleted: true, tagId };
     },
   },
@@ -1010,8 +1036,18 @@ export const TOOL_DEFS = [
       const tags = (await client.listTags()) || [];
       let deleted = 0;
       for (const tag of tags) {
-        if (!tag || tag.id === undefined) continue;
-        await client.deleteTag(String(tag.id));
+        const key = tagKey(tag);
+        if (key === null) continue;
+        try {
+          await deleteTagOrExplain(client, key);
+        } catch (error) {
+          if (deleted === 0) throw error;
+          throw new TickTickError(`${deleted} of ${tags.length} tags were deleted, then: ${error.message}`, {
+            code: error.code,
+            status: error.status,
+            cause: error,
+          });
+        }
         deleted += 1;
       }
       return { deleted };
@@ -1020,13 +1056,13 @@ export const TOOL_DEFS = [
   {
     name: 'rename_tag',
     description:
-      'Rename a TickTick tag. TickTick exposes no public rename-tag API, so this deletes the old tag and creates a new one with the new name. Tasks that carried the old tag lose it, and the new tag starts with no tasks. Identify the old tag by tagId or name. Requires confirm:true; ask the user first.',
+      'Rename a TickTick tag. TickTick exposes no public rename-tag API, so this creates a new tag with the new name and then deletes the old one. Tasks that carried the old tag lose it, and the new tag starts with no tasks. Identify the old tag by tagId or name. Requires confirm:true; ask the user first.',
     annotations: destructive,
     parameters: {
       type: 'object',
       properties: {
-        tagId: { type: 'string', minLength: 1, description: 'TickTick tag ID from manage_tags action "list".' },
-        name: { type: 'string', minLength: 1, maxLength: 64, description: 'Current tag name, matched case-insensitively. Ignored when tagId is given.' },
+        tagId: { type: 'string', minLength: 1, description: 'Tag id, only when manage_tags action "list" returned one. Otherwise use name.' },
+        name: { type: 'string', minLength: 1, maxLength: 64, description: 'Current tag name, matched case-insensitively. Do not combine with tagId.' },
         newName: { type: 'string', minLength: 1, maxLength: 64, description: 'New tag name; stored lowercase.' },
         confirm: { type: 'boolean', description: 'Must be true after the user agrees to rename.' },
       },
@@ -1035,24 +1071,21 @@ export const TOOL_DEFS = [
     },
     handler: async (client, args) => {
       requireConfirm(args, 'Renaming a tag');
-      if (args.tagId !== undefined && args.name !== undefined) {
-        throw new TickTickError('Provide either tagId or name, not both.', { code: 'TICKTICK_INVALID_ARGUMENTS' });
-      }
-      let tagId = optionalString(args, 'tagId');
-      if (!tagId && args.name !== undefined) {
-        const name = requireString(args, 'name', 'tag name').toLowerCase();
-        const tags = (await client.listTags()) || [];
-        const match = tags.find((tag) => tag && String(tag?.name ?? '').toLowerCase() === name);
-        if (!match) throw new TickTickError(`Tag "${args.name}" was not found.`, { code: 'TICKTICK_NOT_FOUND' });
-        tagId = String(match.id);
-      }
-      if (!tagId) {
-        throw new TickTickError('Provide tagId or name to identify the tag to rename.', { code: 'TICKTICK_INVALID_ARGUMENTS' });
-      }
       const newName = requireString(args, 'newName', 'new tag name').toLowerCase();
-      await client.deleteTag(tagId);
-      const created = await client.createTag({ name: newName, label: newName });
-      return { deleted: true, tagId, created: compactTag(created) };
+      const { key: tagId, name } = await resolveTag(client, args, 'rename');
+      if (newName === (name ?? tagId.toLowerCase())) {
+        throw new TickTickError('newName is the same as the current tag name.', {
+          code: 'TICKTICK_INVALID_ARGUMENTS',
+        });
+      }
+      // Create first: if either call fails, no tag has been lost.
+      const created = compactTag(await client.createTag({ name: newName, label: newName }));
+      try {
+        await deleteTagOrExplain(client, tagId);
+      } catch (error) {
+        return { deleted: false, tagId, created, warning: `The new tag exists, but the old one was kept. ${error.message}` };
+      }
+      return { deleted: true, tagId, created };
     },
   },
   {

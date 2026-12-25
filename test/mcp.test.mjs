@@ -171,3 +171,35 @@ test('logout reports whether a token file was actually removed', async (t) => {
   assert.equal(second.code, 0);
   assert.match(second.out, /No saved TickTick OAuth token/);
 });
+
+test('requests are answered in order even when an earlier one is slow', async (t) => {
+  const api = createServer((req, res) => {
+    setTimeout(() => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('[]');
+    }, 200);
+  });
+  api.listen(0, '127.0.0.1');
+  await once(api, 'listening');
+  t.after(() => api.close());
+
+  const child = spawn(process.execPath, ['bin/ticktick-mcp.mjs'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      TICKTICK_API_TOKEN: 'test-token',
+      TICKTICK_API_BASE: `http://127.0.0.1:${api.address().port}/open/v1`,
+    },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  t.after(() => child.kill());
+
+  let output = '';
+  child.stdout.on('data', (chunk) => {
+    output += chunk;
+  });
+  const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_projects', arguments: {} } };
+  child.stdin.end(`${JSON.stringify(call)}\n${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' })}\n`);
+  await once(child, 'close');
+  assert.deepEqual(output.trim().split('\n').map((line) => JSON.parse(line).id), [1, 2]);
+});

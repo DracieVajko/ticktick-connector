@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TickTick settings</title>
   <style>
     :root { color-scheme: light dark; }
     * { box-sizing: border-box; }
@@ -24,37 +25,37 @@
       font-size: 12px;
     }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary, #888); }
-    .dot.ok { background: var(--success, #2f9e62); }
-    .dot.bad { background: var(--danger, #d14343); }
+    .dot.ok { background: var(--success, light-dark(#1f7a49, #5fc98f)); }
+    .dot.bad { background: var(--danger, light-dark(#c03030, #f28b82)); }
     button {
       padding: 8px 12px;
-      border: 1px solid var(--border-default, #d9d9d4);
+      border: 1px solid var(--border-default, light-dark(#d9d9d4, #4a4a4a));
       border-radius: 8px;
-      background: var(--surface, #fff);
+      background: var(--surface, light-dark(#fff, #262626));
       color: inherit;
       font: inherit;
       cursor: pointer;
     }
-    button.primary { background: var(--accent, #4772fa); border-color: var(--accent, #4772fa); color: #fff; }
-    button.danger { color: var(--danger, #d14343); }
+    button.primary { background: var(--accent, #3d66ea); border-color: var(--accent, #3d66ea); color: var(--accent-fg, #fff); }
+    button.danger { color: var(--danger, light-dark(#c03030, #f28b82)); }
     button:disabled { opacity: .55; cursor: default; }
-    .hint, .message { color: var(--text-secondary, #666); font-size: 12px; }
-    .message.error { color: var(--danger, #d14343); }
-    .message.ok { color: var(--success, #2f9e62); }
+    .hint, .message { color: var(--text-secondary, light-dark(#666, #b0b0b0)); font-size: 12px; }
+    .message.error { color: var(--danger, light-dark(#c03030, #f28b82)); }
+    .message.ok { color: var(--success, light-dark(#1f7a49, #5fc98f)); }
     .step {
       display: grid;
       gap: 8px;
       padding: 10px;
-      border: 1px solid var(--border-default, #d9d9d4);
+      border: 1px solid var(--border-default, light-dark(#d9d9d4, #4a4a4a));
       border-radius: 10px;
-      background: var(--surface, #fff);
+      background: var(--surface, light-dark(#fff, #262626));
     }
     .step-title { font-weight: 600; }
     select {
       padding: 7px 9px;
-      border: 1px solid var(--border-default, #d9d9d4);
+      border: 1px solid var(--border-default, light-dark(#d9d9d4, #4a4a4a));
       border-radius: 8px;
-      background: var(--surface, #fff);
+      background: var(--surface, light-dark(#fff, #262626));
       color: inherit;
       font: inherit;
       max-width: 100%;
@@ -64,13 +65,17 @@
       min-height: 62px;
       resize: vertical;
       padding: 8px;
-      border: 1px solid var(--border-default, #d9d9d4);
+      border: 1px solid var(--border-default, light-dark(#d9d9d4, #4a4a4a));
       border-radius: 8px;
       background: var(--surface-2, rgba(127,127,127,.08));
       color: inherit;
       font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    a { color: var(--accent, #4772fa); }
+    :is(a, button, select, textarea):focus-visible {
+      outline: 2px solid var(--accent, #4772fa);
+      outline-offset: 2px;
+    }
+    a { color: var(--accent, light-dark(#2f5be0, #8fabff)); }
     .signin { font-weight: 600; }
     .hidden { display: none; }
     code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2, rgba(127,127,127,.12)); padding: 1px 5px; border-radius: 5px; }
@@ -80,7 +85,7 @@
   <div class="card">
     <div class="row">
       <strong>TickTick</strong>
-      <span class="status"><span class="dot" id="dot"></span><span id="statusText">Checking…</span></span>
+      <span class="status"><span class="dot" id="dot" aria-hidden="true"></span><span id="statusText">Checking…</span></span>
     </div>
 
     <div class="hint" id="summary">
@@ -98,12 +103,12 @@
     </div>
 
     <div class="step" id="step-paste">
-      <div class="step-title">2. Paste the address the browser lands on</div>
-      <div class="hint">
+      <label class="step-title" for="callback">2. Paste the address the browser lands on</label>
+      <div class="hint" id="callbackHint">
         After you approve access, TickTick sends the browser to <code>127.0.0.1</code>, which shows “cannot be reached”.
         That is expected: copy the whole address from the address bar and paste it here.
       </div>
-      <textarea id="callback" spellcheck="false" placeholder="http://127.0.0.1:53682/callback?code=…"></textarea>
+      <textarea id="callback" aria-describedby="callbackHint" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:53682/callback?code=…"></textarea>
       <div class="row">
         <button class="primary" id="save">Save connection</button>
         <button class="danger hidden" id="disconnect">Disconnect</button>
@@ -114,7 +119,7 @@
       <div class="step-title">New tasks</div>
       <label class="hint" for="taskDateDefault">When a task is created without a date</label>
       <div class="row">
-        <select id="taskDateDefault">
+        <select id="taskDateDefault" aria-describedby="defaultsHint">
           <option value="today">Due today, all day</option>
           <option value="undated-to-inbox">No date, and it goes to the Inbox</option>
           <option value="explicit">No date, and it stays in the chosen project</option>

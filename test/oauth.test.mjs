@@ -226,3 +226,13 @@ test('a mismatched OAuth state is rejected and nothing is saved', async (t) => {
   assert.equal(code, 1, 'a state mismatch fails the login');
   await assert.rejects(() => readFile(tokenFile, 'utf8'), /ENOENT/, 'no token is written');
 });
+
+test('the sign-in link reaches the browser whole on every platform', async () => {
+  const { browserCommand } = await import('../src/auth.mjs');
+  const url = 'https://ticktick.com/oauth/authorize?client_id=a&scope=b&state=c';
+  for (const platform of ['win32', 'darwin', 'linux']) {
+    const [command, args] = browserCommand(url, platform);
+    assert.notEqual(command, 'cmd');
+    assert.equal(args.at(-1), url);
+  }
+});

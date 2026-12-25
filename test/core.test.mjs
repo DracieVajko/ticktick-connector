@@ -156,3 +156,10 @@ test('a transport timeout becomes a network error', async () => {
     (error) => error.code === 'TICKTICK_NETWORK',
   );
 });
+
+test('normalizeDate rejects days that do not exist and can close a range', () => {
+  assert.throws(() => normalizeDate('2026-02-30'), TickTickError);
+  assert.throws(() => normalizeDate('2026-13-01'), TickTickError);
+  assert.equal(normalizeDate('2026-05-01', 'dueTo', { endOfDay: true }), '2026-05-01T23:59:59+0000');
+  assert.equal(normalizeDate('2026-05-01T08:00:00Z', 'dueTo', { endOfDay: true }), '2026-05-01T08:00:00+0000');
+});

@@ -260,8 +260,9 @@ export function createClient({ transport, baseUrl = DEFAULT_BASE_URL } = {}) {
 /**
  * TickTick accepts dates such as 2026-05-01T09:00:00+0000. Accept normal ISO
  * input too and normalize it without silently changing the intended offset.
+ * `endOfDay` is for the upper bound of a range, where a bare date includes that day.
  */
-export function normalizeDate(value, field = 'date') {
+export function normalizeDate(value, field = 'date', { endOfDay = false } = {}) {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
   const input = String(value).trim();
@@ -272,7 +273,14 @@ export function normalizeDate(value, field = 'date') {
     );
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
-    return `${input}T00:00:00+0000`;
+    // The round trip rejects days that do not exist, such as 2026-02-30.
+    const day = new Date(`${input}T00:00:00Z`);
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== input) {
+      throw new TickTickError(`Invalid ${field}: "${input}" is not a calendar date.`, {
+        code: 'TICKTICK_INVALID_ARGUMENTS',
+      });
+    }
+    return `${input}T${endOfDay ? '23:59:59' : '00:00:00'}+0000`;
   }
   let output = input.replace(' ', 'T');
   output = output.replace(/\.\d{1,3}(?=(?:[+-]\d{2}:?\d{2}|Z)$)/, '');

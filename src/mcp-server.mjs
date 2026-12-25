@@ -237,7 +237,7 @@ export async function runServer() {
     if (!line.trim()) return;
     // Keep one request in flight at a time, but never let a failed write or a
     // closed stdout poison the chain for every later request.
-    chain = chain.then(handleLine(line)).catch((error) => {
+    chain = chain.then(() => handleLine(line)).catch((error) => {
       if (process.env.TICKTICK_DEBUG) log(error?.stack || String(error));
     });
   });

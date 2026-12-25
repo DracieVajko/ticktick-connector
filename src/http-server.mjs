@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { hostname as osHostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
@@ -30,7 +30,7 @@ function truthy(value) {
 function splitList(value) {
   if (!value) return [];
   return String(value)
-    .split(/[\\n,]+/)
+    .split(/[\n,]+/)
     .map((entry) => entry.trim())
     .filter(Boolean);
 }
@@ -270,6 +270,13 @@ export function createHttpServer({ httpConfig, logger = log }) {
       sendJson(response, 403, { error: 'origin not allowed' });
       return;
     }
+    if (request.headers.origin !== undefined) {
+      // The origin passed the allowlist above. A browser client also needs to be
+      // told so, and to be allowed to read the session id it must send back.
+      response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
+      response.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
+      response.setHeader('Vary', 'Origin');
+    }
 
     const url = new URL(request.url ?? '/', 'http://localhost');
     if (url.pathname === '/healthz' && request.method === 'GET') {
@@ -470,7 +477,17 @@ token. TLS terminates at a user-operated tunnel or reverse proxy.
 `;
 }
 
-const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+function isEntryPoint(script) {
+  if (!script) return false;
+  try {
+    // argv keeps a symlinked path (npm link), import.meta.url is always real.
+    return realpathSync(script) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+const invokedDirectly = isEntryPoint(process.argv[1]);
 
 if (invokedDirectly) {
   let httpConfig;
@@ -482,11 +499,11 @@ if (invokedDirectly) {
   }
 
   if (httpConfig.args?.help) { process.stdout.write(usage()); process.exit(0); }
-  if (httpConfig.args?.version) { process.stdout.write(`${SERVER_VERSION}\\n`); process.exit(0); }
-  if (httpConfig.args?.generateToken) { process.stdout.write(`${randomBytes(32).toString('base64url')}\\n`); process.exit(0); }
+  if (httpConfig.args?.version) { process.stdout.write(`${SERVER_VERSION}\n`); process.exit(0); }
+  if (httpConfig.args?.generateToken) { process.stdout.write(`${randomBytes(32).toString('base64url')}\n`); process.exit(0); }
 
   if (httpConfig.args?.check) {
-    process.stdout.write(`${JSON.stringify({ ok: true, bind: `${httpConfig.host}:${httpConfig.port}`, path: httpConfig.path, authentication: httpConfig.token ? 'bearer' : 'none (loopback only)', allowedOrigins: httpConfig.allowedOrigins, publicHosts: httpConfig.publicHosts }, null, 2)}\\n`);
+    process.stdout.write(`${JSON.stringify({ ok: true, bind: `${httpConfig.host}:${httpConfig.port}`, path: httpConfig.path, authentication: httpConfig.token ? 'bearer' : 'none (loopback only)', allowedOrigins: httpConfig.allowedOrigins, publicHosts: httpConfig.publicHosts }, null, 2)}\n`);
     process.exit(0);
   }
 

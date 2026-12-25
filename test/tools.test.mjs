@@ -533,3 +533,53 @@ test('the new-task default never touches tools other than create_task', async ()
   assert.equal(payload.timeZone, resolveLocalTimeZone() ?? undefined);
 });
 
+
+test('a range that ends on a plain date includes that day', async () => {
+  const { client, calls } = mockClient();
+  await callTool('filter_tasks', { startDate: '2026-05-01', endDate: '2026-05-01' }, client);
+  assert.equal(calls.at(-1).args[0].endDate, '2026-05-01T23:59:59+0000');
+  await callTool('search_tasks', { keywords: 'x', dueTo: '2026-05-01' }, client);
+  assert.equal(calls.find((call) => call.name === 'searchTasks').args[0].dueTo, '2026-05-01T23:59:59+0000');
+});
+
+// The documented OpenTag has a name and no id.
+const namedTags = async () => [{ name: 'work', label: 'Work' }, { name: 'home', label: 'Home' }];
+
+test('tags without an id are deleted by name', async () => {
+  const { client, calls } = mockClient({ listTags: namedTags });
+  assert.deepEqual(await callTool('delete_tag', { name: 'Work', confirm: true }, client), {
+    deleted: true,
+    tagId: 'work',
+  });
+  assert.deepEqual(await callTool('delete_all_tags', { confirm: true }, client), { deleted: 2 });
+  assert.deepEqual(
+    calls.filter((call) => call.name === 'deleteTag').map((call) => call.args[0]),
+    ['work', 'work', 'home'],
+  );
+});
+
+test('a refused tag deletion is reported and a rename keeps the old tag', async () => {
+  const { client } = mockClient({
+    listTags: namedTags,
+    deleteTag: async () => {
+      throw new TickTickError('nope', { code: 'TICKTICK_HTTP', status: 404 });
+    },
+  });
+  await assert.rejects(() => callTool('delete_tag', { name: 'work', confirm: true }, client), /TickTick app/);
+  await assert.rejects(() => callTool('delete_all_tags', { confirm: true }, client), /TickTick app/);
+  const renamed = await callTool('rename_tag', { name: 'work', newName: 'office', confirm: true }, client);
+  assert.equal(renamed.deleted, false);
+  assert.match(renamed.warning, /old one was kept/);
+});
+
+test('rename_tag creates first, so a failed create deletes nothing', async () => {
+  const { client, calls } = mockClient({
+    listTags: namedTags,
+    createTag: async () => {
+      throw new TickTickError('exists', { status: 400 });
+    },
+  });
+  await assert.rejects(() => callTool('rename_tag', { name: 'work', newName: 'home', confirm: true }, client));
+  await assert.rejects(() => callTool('rename_tag', { name: 'work', newName: 'WORK', confirm: true }, client), /same/);
+  assert.equal(calls.filter((call) => call.name === 'deleteTag').length, 0);
+});

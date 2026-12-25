@@ -11,7 +11,7 @@ export const manifest = {
     'Use when the user wants to see, add, edit, complete, delete, move, search or organize TickTick tasks, projects, tags or comments, or asks about their TickTick agenda, inbox, priorities or due dates.',
   version: VERSION,
   releaseNotes:
-    'Per-call overhead. The TickTick token is cached for 60 seconds instead of being read from disk on every call, the kv settings read happens only for create_task, the bearer digest and the target host are computed once per request, host matching no longer depends on case, and the stored JSON is compact instead of pretty-printed. The MCP server honours its --config option and the cross-spawn advisory is fixed.',
+    'Tag deletion and renaming work by tag name, and a rename creates the new tag before it removes the old one. If TickTick refuses to delete a tag, the answer says so instead of reporting success. A date range that ends on a plain date now includes that whole day, and dates that do not exist are rejected. The settings page labels every field and shows keyboard focus.',
   icon: 'assets/icon.png',
   readme: {
     en: 'README.md',
