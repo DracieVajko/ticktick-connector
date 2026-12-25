@@ -33,7 +33,7 @@ MCP client (Cindy, Claude, Codex, Cursor) can read and change it.
 | `filter_tasks` | By project, date range, priority, tag or status - agendas and due-date queries. |
 | `search_tasks` | Keyword search with optional project, tag, status and due-date filters. |
 | `get_task` | One task with its checklist and recurrence. |
-| `create_task` | New task; dates as `YYYY-MM-DD` or ISO 8601, priority none/low/medium/high/urgent. |
+| `create_task` | New task; dates as `YYYY-MM-DD` or ISO 8601, priority none/low/medium/high. |
 | `update_task` | Change fields; omitted fields stay as they are. |
 | `complete_task` | One task, or up to 50 by id inside one project. |
 | `move_tasks` | Move up to 50 tasks to another project. |
@@ -44,8 +44,8 @@ MCP client (Cindy, Claude, Codex, Cursor) can read and change it.
 | Tool | Use it for |
 |---|---|
 | `manage_tags` | List tags, or create one. |
-| `rename_tag` | Deletes the old tag and creates the new one (TickTick has no rename API), so it is not a no-op. |
-| `delete_tag` / `delete_all_tags` | Remove a tag everywhere, or every tag. Cannot be undone. |
+| `rename_tag` | Creates the new tag, then removes the old one (TickTick has no rename API). Tasks do not move to the new tag. `deleted: false` means the old tag was kept. |
+| `delete_tag` / `delete_all_tags` | Remove a tag everywhere, or every tag. Cannot be undone. TickTick may refuse; the tool then says so. |
 | `manage_comments` | List, add or delete comments on a task. |
 
 ## Workflow
